@@ -37,6 +37,15 @@ class Birthday(Field):
         except ValueError:
             raise Exception("Invalid date format. Use DD.MM.YYYY")
 
+    def fetch_next_birthday(self):
+        today_date = datetime.today().date()
+        birthday = self.value
+        next_birthday = birthday.replace(year=today_date.year)
+        if next_birthday < today_date:
+            next_birthday = next_birthday.replace(year=today_date.year + 1)
+        return next_birthday
+
+
 class Record:
     def __init__(self, name):
         self.name = Name(name)
@@ -70,6 +79,7 @@ class Record:
     def add_birthday(self, date_str: str):
         self.birthday = Birthday(date_str)
 
+
 class AddressBook(UserDict):
 
     def add_record(self, record: Record):
@@ -83,6 +93,19 @@ class AddressBook(UserDict):
 
     def delete(self, param):
         self.data.pop(param, None)
+
+    # Return "celebration" days for people who's birthday falls in next work-week.
+    def birthdays(self):
+        today_date = datetime.today().date()
+        for name, record in self.items():
+            if record.birthday:
+                next_birthday = record.birthday.fetch_next_birthday()
+                days_until_birthday = (next_birthday - today_date).days
+                if days_until_birthday < 7:
+                    # Weekend birthdays are celebrated the following Monday
+                    celebration_delta = 0 if next_birthday.weekday() < 5 else 7 - days_until_birthday
+                    celebration_date = next_birthday + timedelta(days=celebration_delta)
+                    yield f"{name}: {celebration_date}"
 
 
 def input_error(func):
@@ -143,7 +166,6 @@ def update_phone(args, book):
         return f"Contact {name} not found."
 
 
-
 def all_contacts(book: AddressBook):
     for name, phone in book.items():
         yield f"{name}: {phone}"
@@ -166,27 +188,6 @@ def show_birthday(args, book):
         return record.birthday
     else:
         return f"Contact {name} not found."
-
-def fetch_next_birthdays(book: AddressBook):
-    today_date = datetime.today().date()
-    for name, record in book.items():
-        if record.birthday:
-            birthday = record.birthday.value
-            next_birthday = birthday.replace(year=today_date.year)
-            if next_birthday < today_date:
-                next_birthday = next_birthday.replace(year=today_date.year + 1)
-            yield name, next_birthday
-
-# Return "celebration" days for people who's birthday falls in next work-week.
-def birthdays(book: AddressBook):
-    today_date = datetime.today().date()
-    for name, next_birthday in fetch_next_birthdays(book):
-        days_until_birthday = (next_birthday - today_date).days
-        if days_until_birthday < 7:
-            # Weekend birthdays are celebrated the following Monday
-            celebration_delta = 0 if next_birthday.weekday() < 5 else 7 - days_until_birthday
-            celebration_date = next_birthday + timedelta(days=celebration_delta)
-            yield f"{name}: {celebration_date}"
 
 
 def main():
@@ -215,7 +216,7 @@ def main():
         elif command == "show-birthday":
             print(show_birthday(args, book))
         elif command == "birthdays":
-            for item in birthdays(book):
+            for item in book.birthdays():
                 print(item)
         else:
             print("Invalid command.")
